@@ -1,102 +1,115 @@
 # Newly Registered Domains (NRD) List Downloader
 
-Newly registered domains (NRD) list for Pi-hole, AdGuard Home, dnsmasq, Unbound and hosts, updated daily. One command sets it up; nothing else to configure.
-
-```sh
-curl -O https://raw.githubusercontent.com/ABTdomain/nrd-list-downloader/main/nrd_downloader.py
-sudo python3 nrd_downloader.py dk_xxx 3 pihole
-```
-
-That's it: your API key, how many days, and your blocker. The downloader fetches the daily newly registered domains feed from the [DomainKits](https://domainkits.com) API, finds your blocker, adds the NRD list to it, reloads it, and schedules a daily update so the list keeps rolling.
+Newly registered domains (NRD) list for Pi-hole, AdGuard Home, hosts, dnsmasq and Unbound, updated daily.
 
 Many phishing, scam and malware domains are used within days of registration. Blocking domains registered in the last few days is a simple, effective layer on top of your normal blocklists.
 
-One Python file, no dependencies (Python 3.8+).
+This downloader fetches the daily newly registered domains feed from the [DomainKits](https://domainkits.com) API, keeps the last N days (rolling), and writes the NRD list in the format your blocker reads. One Python file, no dependencies.
+
+```sh
+python3 nrd_downloader.py dk_xxx 3 pihole
+```
 
 ## API key
 
 1. Create a free account at [domainkits.com](https://domainkits.com).
-2. Copy your API key (it starts with `dk_`) and use it as the first argument.
+2. Copy your API key (it starts with `dk_`).
+3. Pass it with `--key`, or set the `DOMAINKITS_API_KEY` environment variable.
 
 How many days you can keep depends on your plan: Free 3 days, Lite 15, Premium 30.
+
+## Options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `KEY DAYS TOOL` | | API key, days to keep, tool: `pihole`, `adguard`, `hosts`, `dnsmasq`, `unbound`, `plain` |
+| `--key` | `$DOMAINKITS_API_KEY` | Your DomainKits API key |
+| `--days` | `3` | Days of newly registered domains to keep |
+| `--format` | `pihole` | `pihole`, `adguard`, `hosts`, `dnsmasq`, `unbound`, `plain` |
+| `--output` | `nrd-<format>.txt` | Output file |
+| `--cache-dir` | `nrd-cache` | Where the daily files are kept between runs |
+| `--tld` | all TLDs | Only one TLD, e.g. `com` |
+
+| Format | Line | Use with |
+|---|---|---|
+| `pihole` | `example.com` | Pi-hole |
+| `plain` | `example.com` | Technitium, Blocky, anything that reads one domain per line |
+| `adguard` | `\|\|example.com^` | AdGuard Home, AdGuard DNS (blocks subdomains too) |
+| `hosts` | `0.0.0.0 example.com` | hosts file |
+| `dnsmasq` | `address=/example.com/#` | dnsmasq, OpenWrt |
+| `unbound` | `local-zone: "example.com." always_nxdomain` | Unbound, pfSense, OPNsense |
 
 ## Pi-hole blocklist
 
 ```sh
-sudo python3 nrd_downloader.py dk_xxx 3 pihole
+sudo mkdir -p /opt/nrd && cd /opt/nrd
+sudo curl -O https://raw.githubusercontent.com/ABTdomain/nrd-list-downloader/main/nrd_downloader.py
+sudo python3 nrd_downloader.py dk_xxx 3 pihole --output /opt/nrd/nrd-pihole.txt --cache-dir /opt/nrd/cache
 ```
 
-Works with Pi-hole installed on the machine or running in Docker (run the command on the Docker host). It writes `/etc/pihole/nrd-list.txt`, adds it to Pi-hole's **Lists** and updates gravity. The list shows up in the Pi-hole web interface like any other.
+In the Pi-hole web interface, go to **Lists**, add `file:///opt/nrd/nrd-pihole.txt` and run **Update Gravity**.
+
+**Pi-hole in Docker:** the container has no Python, so run the downloader on the host, mount the folder into the container (`-v /opt/nrd:/opt/nrd:ro`) and add the same `file:///opt/nrd/nrd-pihole.txt`. Update gravity with `docker exec pihole pihole -g`.
 
 ## AdGuard Home
 
+AdGuard Home only reads local files inside its `userfilters` folder (the `safe_fs_patterns` setting), so write the list there:
+
 ```sh
-sudo python3 nrd_downloader.py dk_xxx 3 adguard
+sudo mkdir -p /opt/AdGuardHome/userfilters
+sudo python3 nrd_downloader.py dk_xxx 3 adguard --output /opt/AdGuardHome/userfilters/nrd-adguard.txt --cache-dir /opt/nrd/cache
 ```
 
-Works with AdGuard Home installed on the machine, as a snap or in Docker (run the command on the Docker host). It writes the list into AdGuard Home's `userfilters` folder, adds it under **Filters → DNS blocklists** and reloads AdGuard Home. The `||example.com^` rules also block subdomains.
+Go to **Filters → DNS blocklists → Add blocklist → Add a custom list** and enter `/opt/AdGuardHome/userfilters/nrd-adguard.txt`. In the official Docker image the folder is `/opt/adguardhome/work/userfilters/`. AdGuard Home re-reads the file on its filter update interval, or click **Check for updates**.
+
+The `||example.com^` rules also block subdomains.
 
 ## hosts
 
 ```sh
-python3 nrd_downloader.py dk_xxx 1 hosts --tld com
+python3 nrd_downloader.py dk_xxx 1 hosts --tld com --output nrd-hosts.txt
 ```
 
-Writes `nrd-hosts.txt` in the current folder for blockers that read hosts-format lists. A full list has over a million lines, which slows down an operating system's own hosts file, so keep it small with `--tld` and few days if you use it there.
+For blockers that read hosts-format lists. A full list has over a million lines, which slows down an operating system's own hosts file; keep it small with `--tld` and `--days 1` if you use it there.
 
 ## dnsmasq / OpenWrt
 
 ```sh
-sudo python3 nrd_downloader.py dk_xxx 3 dnsmasq
+python3 nrd_downloader.py dk_xxx 3 dnsmasq --output /etc/dnsmasq.d/nrd.conf
 ```
 
-Writes `/etc/dnsmasq.d/nrd-list.conf` and restarts dnsmasq. Blocked names, including subdomains, answer `0.0.0.0`.
-
-On OpenWrt, generate the file on another machine with `--output nrd-list.conf` and copy it to `/tmp/dnsmasq.d/`, or install `python3` on the router.
+Then restart dnsmasq. `address=/example.com/#` also blocks subdomains.
 
 ## Unbound / pfSense / OPNsense
 
 ```sh
-sudo python3 nrd_downloader.py dk_xxx 3 unbound
+python3 nrd_downloader.py dk_xxx 3 unbound --output /etc/unbound/nrd.conf
 ```
 
-On Debian, Ubuntu and Raspberry Pi OS it writes `/etc/unbound/unbound.conf.d/nrd-list.conf`, checks it with `unbound-checkconf` and reloads Unbound. On OPNsense it writes `/usr/local/etc/unbound.opnsense.d/nrd-list.conf` and restarts Unbound. Blocked names, including subdomains, return NXDOMAIN. If Unbound rejects the configuration, the list is removed again, so Unbound keeps running.
+Add `include: /etc/unbound/nrd.conf` to the `server:` section and reload Unbound. Blocked names, including subdomains, return NXDOMAIN.
 
-On pfSense, use `--output /var/unbound/nrd-list.conf` and add `include: /var/unbound/nrd-list.conf` under **Services → DNS Resolver → Custom options**.
-
-## Daily update (newly registered domains feed)
-
-The first run saves your settings to `/etc/nrd-list-downloader.json` (readable by root only) and adds a daily job in `/etc/cron.d/nrd-list-downloader` at 11:xx, after the daily file is published (08:00 to 10:00 UTC). Each run downloads only the new day, drops the day that fell out of the window and reloads your blocker. Downloaded files are kept in `/var/cache/nrd-list-downloader`.
-
-To change the settings, run the command again with new values. To stop, delete `/etc/cron.d/nrd-list-downloader`.
-
-## Options
-
-| Option | Meaning |
-|---|---|
-| `KEY DAYS TOOL` | API key, days to keep, and `pihole`, `adguard`, `dnsmasq`, `unbound`, `hosts` or `plain` |
-| `--tld com` | Only one TLD (about 130,000 .com domains a day) |
-| `--output FILE` | Only write the list to a file; do not touch the blocker, no daily job |
-| `--no-schedule` | Set up the blocker but do not add the daily job |
-| `--cache-dir DIR` | Where downloaded daily files are kept |
-
-The key can also come from the `DOMAINKITS_API_KEY` environment variable: `sudo -E python3 nrd_downloader.py 3 pihole`.
+- **OPNsense:** write the file to `/usr/local/etc/unbound.opnsense.d/nrd.conf` (OPNsense includes every `.conf` file there) and restart Unbound.
+- **pfSense:** write the file to `/var/unbound/nrd.conf` and put `server:` and `include: /var/unbound/nrd.conf` in **Services → DNS Resolver → Custom options**.
 
 ## Tested with
 
-Real lists of up to 1,438,129 domains (December 2026), with the one command above:
+A real 3-day list (1,438,129 domains, December 2026) loads and blocks in Pi-hole v6.6 (FTL v6.9), AdGuard Home v1.0.2, dnsmasq 2.90 and Unbound 1.20.0. The OPNsense and pfSense paths follow their documentation and were not tested on those systems.
 
-- Pi-hole v6.6 (FTL v6.9), installed and in Docker
-- AdGuard Home v1.0.2 in Docker, including the daily reload
-- dnsmasq 2.90 and Unbound 1.20 on Debian 12
+## Daily update (newly registered domains feed)
 
-AdGuard Home installed natively or as a snap, OPNsense and pfSense follow their documented paths and were not tested on those systems.
+The daily file is published once a day, usually between 08:00 and 10:00 UTC. Each run downloads only the days it does not have yet and deletes days that fell out of the window, so one run a day after 10:00 UTC keeps the NRD list rolling. Example cron for Pi-hole (`sudo crontab -e`, here for a machine on UTC):
+
+```cron
+0 11 * * * DOMAINKITS_API_KEY=dk_xxx python3 /opt/nrd/nrd_downloader.py 3 pihole --output /opt/nrd/nrd-pihole.txt --cache-dir /opt/nrd/cache && pihole -g
+```
+
+For other blockers, use the same line with their `--format` and `--output`, and replace `pihole -g` with their reload command.
 
 ## Notes
 
 - **False positives.** New domains include legitimate new businesses. Allow-list what you need in your blocker.
-- **Size.** About 350,000 to 650,000 new domains per day across all TLDs (December 2026). 3 days is about 1.4 million entries; on small devices use `--tld com` or fewer days.
-- **Your key stays local.** It is sent only to the DomainKits API, never to the file host.
+- **Size.** About 350,000 to 650,000 new domains per day across all TLDs (December 2026). 3 days is about 1.4 million entries, a 24 MB Pi-hole list; use `--tld com` (about 130,000 a day) or fewer days on small devices.
+- **Your key stays local.** It is sent only to the DomainKits API, never to the file host. Prefer the environment variable over `--key` on shared machines.
 - **Data.** See the [API docs](https://domainkits.com/dev/api-docs).
 
 ## Related
