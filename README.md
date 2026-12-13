@@ -42,7 +42,7 @@ How many days you can keep depends on your plan: Free 3 days, Lite 15, Premium 3
 
 ```sh
 sudo mkdir -p /opt/nrd && cd /opt/nrd
-sudo curl -O https://raw.githubusercontent.com/ABTdomain/newly-registered-domains-downloader/main/nrd_downloader.py
+sudo curl -O https://raw.githubusercontent.com/ABTdomain/nrd-list-downloader/main/nrd_downloader.py
 sudo python3 nrd_downloader.py --key dk_xxx --days 3 --format pihole --output /opt/nrd/nrd-pihole.txt --cache-dir /opt/nrd/cache
 ```
 
