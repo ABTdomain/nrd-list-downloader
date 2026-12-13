@@ -1,0 +1,4 @@
+nrd-cache/
+nrd-*.txt
+__pycache__/
+*.part
