@@ -82,10 +82,10 @@ Add `include: /var/unbound/nrd.conf` to the `server:` section and reload Unbound
 
 ## Daily update (newly registered domains feed)
 
-Each run downloads only the days it does not have yet and deletes days that fell out of the window, so one run a day keeps the NRD list rolling. Example cron for Pi-hole (`sudo crontab -e`):
+The daily file is published once a day, usually between 08:00 and 10:00 UTC. Each run downloads only the days it does not have yet and deletes days that fell out of the window, so one run a day after 10:00 UTC keeps the NRD list rolling. Example cron for Pi-hole (`sudo crontab -e`, here for a machine on UTC):
 
 ```cron
-30 9 * * * DOMAINKITS_API_KEY=dk_xxx python3 /opt/nrd/nrd_downloader.py --days 3 --format pihole --output /opt/nrd/nrd-pihole.txt --cache-dir /opt/nrd/cache && pihole -g
+0 11 * * * DOMAINKITS_API_KEY=dk_xxx python3 /opt/nrd/nrd_downloader.py --days 3 --format pihole --output /opt/nrd/nrd-pihole.txt --cache-dir /opt/nrd/cache && pihole -g
 ```
 
 For other blockers, use the same line with their `--format` and `--output`, and replace `pihole -g` with their reload command.
@@ -93,7 +93,7 @@ For other blockers, use the same line with their `--format` and `--output`, and 
 ## Notes
 
 - **False positives.** New domains include legitimate new businesses. Allow-list what you need in your blocker.
-- **Size.** About 200,000 to 350,000 new domains are registered per day across all TLDs. 3 days is roughly 1 million entries; use `--tld` or fewer days on small devices.
+- **Size.** About 350,000 to 650,000 new domains per day across all TLDs (December 2026). 3 days is about 1.4 million entries, a 24 MB Pi-hole list; use `--tld com` (about 130,000 a day) or fewer days on small devices.
 - **Your key stays local.** It is sent only to the DomainKits API, never to the file host. Prefer the environment variable over `--key` on shared machines.
 - **Data.** See the [API docs](https://domainkits.com/dev/api-docs).
 
