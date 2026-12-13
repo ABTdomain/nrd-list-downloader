@@ -48,21 +48,28 @@ sudo python3 nrd_downloader.py --key dk_xxx --days 3 --format pihole --output /o
 
 In the Pi-hole web interface, go to **Lists**, add `file:///opt/nrd/nrd-pihole.txt` and run **Update Gravity**.
 
+**Pi-hole in Docker:** the container has no Python, so run the downloader on the host, mount the folder into the container (`-v /opt/nrd:/opt/nrd:ro`) and add the same `file:///opt/nrd/nrd-pihole.txt`. Update gravity with `docker exec pihole pihole -g`.
+
 ## AdGuard Home
 
+AdGuard Home only reads local files inside its `userfilters` folder (the `safe_fs_patterns` setting), so write the list there:
+
 ```sh
-python3 nrd_downloader.py --key dk_xxx --days 3 --format adguard --output /opt/nrd/nrd-adguard.txt
+sudo mkdir -p /opt/AdGuardHome/userfilters
+sudo python3 nrd_downloader.py --key dk_xxx --days 3 --format adguard --output /opt/AdGuardHome/userfilters/nrd-adguard.txt --cache-dir /opt/nrd/cache
 ```
 
-Go to **Filters → DNS blocklists → Add blocklist → Add a custom list** and enter the file path `/opt/nrd/nrd-adguard.txt`. AdGuard Home re-reads it on its filter update interval.
+Go to **Filters → DNS blocklists → Add blocklist → Add a custom list** and enter `/opt/AdGuardHome/userfilters/nrd-adguard.txt`. In the official Docker image the folder is `/opt/adguardhome/work/userfilters/`. AdGuard Home re-reads the file on its filter update interval, or click **Check for updates**.
+
+The `||example.com^` rules also block subdomains.
 
 ## hosts
 
 ```sh
-python3 nrd_downloader.py --key dk_xxx --days 3 --format hosts --output nrd-hosts.txt
+python3 nrd_downloader.py --key dk_xxx --days 1 --tld com --format hosts --output nrd-hosts.txt
 ```
 
-Append `nrd-hosts.txt` to your hosts file, or point your hosts-file blocker at it.
+For blockers that read hosts-format lists. A full list has over a million lines, which slows down an operating system's own hosts file; keep it small with `--tld` and `--days 1` if you use it there.
 
 ## dnsmasq / OpenWrt
 
@@ -70,15 +77,24 @@ Append `nrd-hosts.txt` to your hosts file, or point your hosts-file blocker at i
 python3 nrd_downloader.py --key dk_xxx --days 3 --format dnsmasq --output /etc/dnsmasq.d/nrd.conf
 ```
 
-Then restart dnsmasq.
+Then restart dnsmasq. `address=/example.com/#` also blocks subdomains.
 
 ## Unbound / pfSense / OPNsense
 
 ```sh
-python3 nrd_downloader.py --key dk_xxx --days 3 --format unbound --output /var/unbound/nrd.conf
+python3 nrd_downloader.py --key dk_xxx --days 3 --format unbound --output /etc/unbound/nrd.conf
 ```
 
-Add `include: /var/unbound/nrd.conf` to the `server:` section and reload Unbound.
+Add `include: /etc/unbound/nrd.conf` to the `server:` section and reload Unbound. Blocked names, including subdomains, return NXDOMAIN.
+
+- **OPNsense:** write the file to `/usr/local/etc/unbound.opnsense.d/nrd.conf` (OPNsense includes every `.conf` file there) and restart Unbound.
+- **pfSense:** write the file to `/var/unbound/nrd.conf` and put `server:` and `include: /var/unbound/nrd.conf` in **Services → DNS Resolver → Custom options**.
+
+Unbound may log `duplicate local-zone` warnings for the few domains that appear on two days; they are harmless.
+
+## Tested with
+
+A real 3-day list (1,438,129 domains, December 2026) loads and blocks in Pi-hole v6.6 (FTL v6.9), AdGuard Home v1.0.2, dnsmasq 2.90 and Unbound 1.20.0. The OPNsense and pfSense paths follow their documentation and were not tested on those systems.
 
 ## Daily update (newly registered domains feed)
 
