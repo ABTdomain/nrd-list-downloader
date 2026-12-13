@@ -80,7 +80,7 @@ python3 nrd_downloader.py --key dk_xxx --days 3 --format unbound --output /var/u
 
 Add `include: /var/unbound/nrd.conf` to the `server:` section and reload Unbound.
 
-## Daily update (feed)
+## Daily update (newly registered domains feed)
 
 Each run downloads only the days it does not have yet and deletes days that fell out of the window, so one run a day keeps the NRD list rolling. Example cron for Pi-hole (`sudo crontab -e`):
 
